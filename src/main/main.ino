@@ -22,61 +22,19 @@
 
 #include <Arduino.h>
 #include "config.h"
+#include "telemetry.h"
 #include "cloud.h"
 #include "control.h"
 #include "sensors.h"
 
-uint32_t lastLogMs = 0, lastTeleMs = 0;
-
-uint32_t msgsGenerated = 0;
-uint32_t countersResetMs = 0;
-
-// =====================================================================
-// ---------------- Telemetri ----------------
-void buildValues(char* buf, size_t n, uint32_t now) {
-  snprintf(buf, n,
-    "{\"light_adc\":%d,\"ambient_light_est\":%d,\"motion_detected\":%s,"
-    "\"motion_rate\":%.2f,\"pwm_duty\":%.1f,\"adaptive_timeout_s\":%lu,"
-    "\"lamp_state\":\"%s\","
-    "\"activation_count\":%lu,\"energy_proxy_s\":%.1f,"
-    "\"presence_detected\":%s,\"distance_cm\":%.1f,\"mode\":\"%s\"}",
-    lightAdc, (int)ambient, motionLatched ? "true" : "false",
-    motionRate(now), dutyNow * 100.0f / DUTY_MAX, (unsigned long)currentTimeoutS(now),
-    lampName(lamp),
-    (unsigned long)activationCount, energyS,
-    occupied ? "true" : "false", distanceCm, modeName());
-}
-
-void sendTelemetry(uint32_t now) {
-  char vals[420];
-  buildValues(vals, sizeof(vals), now);
-  motionLatched = false;
-  msgsGenerated++;
-#if ENABLE_CLOUD
-  cloudSend(vals);
-#endif
-}
-
 // ---------------- Serial ----------------
-void printStatus(uint32_t now) {
-  uint32_t upS = (now - countersResetMs) / 1000;
-  Serial.printf("# mode=%s lamp=%s duty=%.1f%% ambient=%d timeout=%lus rate=%.2f/min\n",
-    modeName(), lampName(lamp), dutyNow * 100.0f / DUTY_MAX, (int)ambient,
-    (unsigned long)currentTimeoutS(now), motionRate(now));
-  Serial.printf("# energy_proxy_s=%.1f activation=%lu\n", energyS, (unsigned long)activationCount);
-  Serial.printf("# pesan edge=%lu terkirim=%lu dibuang=%lu antre=%u | pembanding naif 1 Hz=%lu\n",
-    (unsigned long)msgsGenerated, (unsigned long)msgsSent, (unsigned long)msgsDropped,
-    qCount, (unsigned long)upS);
-}
-
 void handleSerial(uint32_t now) {
   while (Serial.available()) {
     char c = Serial.read();
     if (c == 'a') { mode = MODE_ADAPTIVE; Serial.println("# mode -> adaptive"); publishNow = true; }
     else if (c == 'b') { mode = MODE_BASELINE; Serial.println("# mode -> baseline"); publishNow = true; }
     else if (c == 'r') {
-      energyS = 0; activationCount = 0; msgsGenerated = msgsSent = msgsDropped = 0;
-      countersResetMs = now; Serial.println("# counter direset");
+      resetCounters(now); Serial.println("# counter direset");
     }
     else if (c == 's') printStatus(now);
   }
@@ -100,8 +58,7 @@ void setup() {
   cloudBegin();
 #endif
 
-  Serial.println("ms,mode,light_adc,ambient,pir,motion_rate,timeout_s,lamp,duty_pct,"
-                 "dist_cm,presence,energy_s,mqtt,queue");
+  logHeader();
   energyBegin(millis());
 }
 
@@ -127,25 +84,13 @@ void loop() {
   control(now, trigger);
   rampDuty(now);
 
-  // Telemetri: periodik + berbasis kejadian
-  if (publishNow || now - lastTeleMs >= TELE_MS) {
-    publishNow = false;
-    lastTeleMs = now;
-    sendTelemetry(now);
-  }
+  telemetryUpdate(now);
 
 #if ENABLE_CLOUD
   cloudLoop(now);
 #endif
 
-  if (now - lastLogMs >= LOG_MS) {
-    lastLogMs = now;
-    Serial.printf("%lu,%s,%d,%d,%d,%.2f,%lu,%s,%.1f,%.1f,%d,%.1f,%d,%u\n",
-      (unsigned long)now, modeName(), lightAdc, (int)ambient, pirLevel, motionRate(now),
-      (unsigned long)currentTimeoutS(now), lampName(lamp), dutyNow * 100.0f / DUTY_MAX,
-      distanceCm, occupied ? 1 : 0, energyS,
-      mqttUp ? 1 : 0, qCount);
-  }
+  logUpdate(now);
 
   delay(2);
 }
