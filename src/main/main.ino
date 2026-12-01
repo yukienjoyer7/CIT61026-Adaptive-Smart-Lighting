@@ -26,30 +26,14 @@
 #include <sys/time.h>
 #include "mqtt_client.h"
 #include "config.h"
+#include "control.h"
 #include "sensors.h"
 
 #if ENABLE_CLOUD
 #include "secrets.h"          // WIFI_SSID, WIFI_PASS, TB_HOST, TB_TOKEN, TB_CA_CERT (jangan di-commit)
 #endif
 
-// =====================================================================
-enum Mode { MODE_ADAPTIVE, MODE_BASELINE };
-enum Lamp { LAMP_OFF, LAMP_ON, LAMP_DIM };
-
-Mode mode = MODE_ADAPTIVE;
-Lamp lamp = LAMP_OFF;
-
-uint32_t dutyNow = 0, dutyTarget = 0;
-uint32_t lastActivityMs = 0, dimStartMs = 0, lastOffMs = 0;
-uint32_t lastRampMs = 0, lastLogMs = 0, lastTeleMs = 0, lastLoopMs = 0;
-uint32_t activationCount = 0;
-double   energyS = 0;              // proxy energi = sum(duty/duty_max * dt) dalam detik
-bool     publishNow = false;
-
-bool     motionLatched = false;
-const uint8_t RISE_BUF = 64;
-uint32_t riseTimes[RISE_BUF];
-uint8_t  riseHead = 0, riseCount = 0;
+uint32_t lastLogMs = 0, lastTeleMs = 0;
 
 uint32_t msgsGenerated = 0, msgsSent = 0, msgsDropped = 0;
 uint32_t countersResetMs = 0;
@@ -64,84 +48,6 @@ char    qbuf[BUF_N][MSG_LEN];
 uint8_t qHead = 0, qTail = 0, qCount = 0;
 
 // =====================================================================
-const char* lampName(Lamp l) { return l == LAMP_ON ? "ON" : (l == LAMP_DIM ? "DIM" : "OFF"); }
-const char* modeName()       { return mode == MODE_ADAPTIVE ? "adaptive" : "baseline"; }
-
-void recordRise(uint32_t now) {
-  riseTimes[riseHead] = now;
-  riseHead = (riseHead + 1) % RISE_BUF;
-  if (riseCount < RISE_BUF) riseCount++;
-}
-
-float motionRate(uint32_t now) {                       // gerakan per menit
-  uint16_t n = 0;
-  for (uint8_t i = 0; i < riseCount; i++)
-    if (now - riseTimes[i] <= RATE_WINDOW_MS) n++;
-  return n / (RATE_WINDOW_MS / 60000.0f);
-}
-
-uint32_t currentTimeoutS(uint32_t now) {
-  if (mode == MODE_BASELINE) return BASELINE_TIMEOUT_S;
-  float t = T_MIN_S + T_PER_RATE_S * motionRate(now);
-  if (t > T_MAX_S) t = T_MAX_S;
-  return (uint32_t)t;
-}
-
-uint32_t computeDuty(float amb) {                      // makin gelap -> makin terang
-  float x = (AMB_BRIGHT - amb) / (float)(AMB_BRIGHT - AMB_DARK);
-  x = constrain(x, 0.0f, 1.0f);
-  float frac = DUTY_MIN_FRAC + x * (DUTY_MAX_FRAC - DUTY_MIN_FRAC);
-  return (uint32_t)(frac * DUTY_MAX + 0.5f);
-}
-
-// ---------------- Lampu ----------------
-void lampOn(uint32_t now) {
-  lamp = LAMP_ON;
-  activationCount++;
-  publishNow = true;
-}
-
-void lampOff(uint32_t now) {
-  lamp = LAMP_OFF;
-  dutyTarget = 0;
-  lastOffMs = now;
-  publishNow = true;
-}
-
-void control(uint32_t now, bool trigger) {
-  uint32_t timeoutS = currentTimeoutS(now);
-  switch (lamp) {
-    case LAMP_OFF:
-      if (trigger && (mode == MODE_BASELINE || ambient <= AMB_ON_MAX)) {
-        lastActivityMs = now;
-        lampOn(now);
-      }
-      break;
-    case LAMP_ON:
-      dutyTarget = (mode == MODE_BASELINE) ? DUTY_MAX : computeDuty(ambient);
-      if (now - lastActivityMs >= timeoutS * 1000UL) {
-        if (mode == MODE_ADAPTIVE) { lamp = LAMP_DIM; dimStartMs = now; publishNow = true; }
-        else lampOff(now);
-      }
-      break;
-    case LAMP_DIM:
-      dutyTarget = (uint32_t)(DIM_FRAC * DUTY_MAX);
-      if ((int32_t)(lastActivityMs - dimStartMs) > 0) { lamp = LAMP_ON; publishNow = true; }
-      else if (now - dimStartMs >= DIM_GRACE_S * 1000UL) lampOff(now);
-      break;
-  }
-}
-
-void rampDuty(uint32_t now) {
-  if (now - lastRampMs < RAMP_STEP_MS) return;
-  lastRampMs = now;
-  const uint32_t step = DUTY_MAX / 25;
-  if (dutyNow < dutyTarget)      dutyNow = min(dutyTarget, dutyNow + step);
-  else if (dutyNow > dutyTarget) dutyNow = (dutyNow - dutyTarget > step) ? dutyNow - step : dutyTarget;
-  else return;
-  ledcWrite(PIN_LED, dutyNow);
-}
-
 // ---------------- Telemetri ----------------
 bool timeValid() { return time(nullptr) > 1700000000; }
 
@@ -269,8 +175,7 @@ void setup() {
 
   sensorsBegin();
 
-  if (!ledcAttach(PIN_LED, PWM_FREQ_HZ, PWM_RES)) Serial.println("# GAGAL ledcAttach");
-  ledcWrite(PIN_LED, 0);
+  controlBegin();
 
   Serial.println();
   Serial.println("# SMART LIGHTING ESP32-S3");
@@ -286,33 +191,27 @@ void setup() {
 
   Serial.println("ms,mode,light_adc,ambient,pir,motion_rate,timeout_s,lamp,duty_pct,"
                  "dist_cm,presence,energy_s,mqtt,queue");
-  lastLoopMs = millis();
+  energyBegin(millis());
 }
 
 void loop() {
   uint32_t now = millis();
 
-  // Proxy energi
-  energyS += (dutyNow / (double)DUTY_MAX) * ((now - lastLoopMs) / 1000.0);
-  lastLoopMs = now;
+  energyUpdate(now);
 
   handleSerial(now);
 
   // PIR: RISE = gerakan baru
   bool trigger = pirRisingEdge(now);
-  if (trigger) {
-    recordRise(now);
-    motionLatched = true;
-    lastActivityMs = now;
-  }
+  if (trigger) onMotion(now);
 
 #if ENABLE_ULTRASONIC
   // Penahan: orang diam tetap dianggap ada (hanya mode adaptif, tidak menyalakan dari OFF)
-  if (updateUltrasonic(now) && occupied && mode == MODE_ADAPTIVE && lamp != LAMP_OFF) lastActivityMs = now;
+  if (updateUltrasonic(now) && occupied) onPresence(now);
 #endif
 
   // Ambien hanya diperbarui saat lampu mati dan LDR sudah stabil
-  updateLdr(now, lamp == LAMP_OFF && now - lastOffMs >= AMB_SETTLE_MS);
+  updateLdr(now, ambientUpdateAllowed(now));
 
   control(now, trigger);
   rampDuty(now);
