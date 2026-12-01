@@ -46,7 +46,6 @@ const uint32_t PWM_FREQ_HZ = 5000;
 const uint8_t  PWM_RES     = 10;
 const uint32_t DUTY_MAX    = (1UL << PWM_RES) - 1;   // 1023
 const uint32_t RAMP_STEP_MS = 20;                    // transisi halus +-0,5 s
-const uint32_t RAMP_TIME_MS = 25 * RAMP_STEP_MS;
 
 // ---------------- Cahaya ambien (ADC mentah 0-4095) ----------------
 const int   AMB_DARK      = 200;    // [KALIBRASI Tahap 4] Tahap 1: gelap terbaca ~130-215
@@ -55,6 +54,7 @@ const int   AMB_ON_MAX    = 3000;   // [KALIBRASI Tahap 4] di atas ini ruangan c
 const float DUTY_MIN_FRAC = 0.20f;  // kecerahan minimum saat ruangan agak terang
 const float DUTY_MAX_FRAC = 1.00f;  // kecerahan maksimum saat gelap
 const float DIM_FRAC      = 0.20f;  // kecerahan saat "meredup sebelum mati"
+const uint32_t AMB_SETTLE_MS = 3000;   // [KALIBRASI Tahap 4] tunggu LDR stabil setelah lampu mati (Tahap 1: turun ~3 s)
 
 // ---------------- Adaptive timeout ----------------
 const uint32_t PIR_WARMUP_MS      = 60000;   // abaikan PIR 60 s pertama
@@ -72,13 +72,6 @@ const float    PRES_MIN_CM    = 20.0f;   // [KALIBRASI Tahap 2b] jarak terdekat 
 const float    PRES_MAX_CM    = 80.0f;   // [KALIBRASI Tahap 2b] harus LEBIH DEKAT dari sandaran kursi kosong
 const uint8_t  US_HIT_N       = 2;       // 2 bacaan berturut-turut = ada orang
 const uint8_t  US_MISS_N      = 8;       // 8 bacaan (2 s) berturut-turut kosong = tidak ada
-
-// ---------------- Optical feedback (deteksi anomali) ----------------
-const uint32_t OPT_SETTLE_MS      = 3000; // [KALIBRASI Tahap 5] waktu stabil LDR (Tahap 1: turun ~3 s)
-const int      OPT_MIN_DELTA_FULL = 0;    // [KALIBRASI Tahap 5] kenaikan ADC minimum saat duty 100%.
-                                          // 0 = belum dikalibrasi -> deteksi anomali NONAKTIF
-const uint8_t  OPT_FAIL_N         = 2;    // gagal 2 aktivasi berturut-turut -> dugaan anomali
-const int      ADC_SAT            = 3900; // ambien di atas ini: LDR jenuh, cek dilewati
 
 // ---------------- Telemetri / log ----------------
 const uint32_t SAMPLE_MS = 50;
@@ -111,13 +104,6 @@ uint8_t  riseHead = 0, riseCount = 0;
 float    distanceCm = -1;
 bool     occupied = false;
 uint8_t  hitStreak = 0, missStreak = 0;
-
-bool     optPending = false;
-uint32_t optStartMs = 0;
-float    optRef = 0;
-int      optResponse = 0;
-uint8_t  optFails = 0;
-bool     anomaly = false;
 
 uint32_t msgsGenerated = 0, msgsSent = 0, msgsDropped = 0;
 uint32_t countersResetMs = 0;
@@ -183,9 +169,6 @@ float readDistanceCm() {
 void lampOn(uint32_t now) {
   lamp = LAMP_ON;
   activationCount++;
-  optRef = ambient;              // acuan optik: cahaya sebelum lampu menyala
-  optPending = true;
-  optStartMs = now;
   publishNow = true;
 }
 
@@ -193,7 +176,6 @@ void lampOff(uint32_t now) {
   lamp = LAMP_OFF;
   dutyTarget = 0;
   lastOffMs = now;
-  optPending = false;
   publishNow = true;
 }
 
@@ -231,22 +213,6 @@ void rampDuty(uint32_t now) {
   ledcWrite(PIN_LED, dutyNow);
 }
 
-void opticalCheck(uint32_t now) {
-  if (!optPending || lamp == LAMP_OFF) return;
-  if (now - optStartMs < OPT_SETTLE_MS + RAMP_TIME_MS) return;
-  optPending = false;
-  optResponse = lightAdc - (int)optRef;
-  if (OPT_MIN_DELTA_FULL <= 0) return;      // belum dikalibrasi
-  if (optRef >= ADC_SAT) return;            // ruangan terlalu terang, tidak bisa dinilai
-  float frac = dutyNow / (float)DUTY_MAX;
-  int need = (int)(OPT_MIN_DELTA_FULL * frac);
-  bool prev = anomaly;
-  if (optResponse < need) { if (optFails < 255) optFails++; }
-  else optFails = 0;
-  anomaly = (optFails >= OPT_FAIL_N);
-  if (anomaly != prev) publishNow = true;
-}
-
 // ---------------- Telemetri ----------------
 bool timeValid() { return time(nullptr) > 1700000000; }
 
@@ -260,12 +226,12 @@ void buildValues(char* buf, size_t n, uint32_t now) {
   snprintf(buf, n,
     "{\"light_adc\":%d,\"ambient_light_est\":%d,\"motion_detected\":%s,"
     "\"motion_rate\":%.2f,\"pwm_duty\":%.1f,\"adaptive_timeout_s\":%lu,"
-    "\"lamp_state\":\"%s\",\"optical_response\":%d,\"actuator_anomaly\":%s,"
+    "\"lamp_state\":\"%s\","
     "\"activation_count\":%lu,\"energy_proxy_s\":%.1f,"
     "\"presence_detected\":%s,\"distance_cm\":%.1f,\"mode\":\"%s\"}",
     lightAdc, (int)ambient, motionLatched ? "true" : "false",
     motionRate(now), dutyNow * 100.0f / DUTY_MAX, (unsigned long)currentTimeoutS(now),
-    lampName(lamp), optResponse, anomaly ? "true" : "false",
+    lampName(lamp),
     (unsigned long)activationCount, energyS,
     occupied ? "true" : "false", distanceCm, modeName());
 }
@@ -348,9 +314,7 @@ void printStatus(uint32_t now) {
   Serial.printf("# mode=%s lamp=%s duty=%.1f%% ambient=%d timeout=%lus rate=%.2f/min\n",
     modeName(), lampName(lamp), dutyNow * 100.0f / DUTY_MAX, (int)ambient,
     (unsigned long)currentTimeoutS(now), motionRate(now));
-  Serial.printf("# energy_proxy_s=%.1f activation=%lu anomaly=%s opt_resp=%d opt_cal=%s\n",
-    energyS, (unsigned long)activationCount, anomaly ? "YA" : "tidak", optResponse,
-    OPT_MIN_DELTA_FULL > 0 ? "ya" : "BELUM");
+  Serial.printf("# energy_proxy_s=%.1f activation=%lu\n", energyS, (unsigned long)activationCount);
   Serial.printf("# pesan edge=%lu terkirim=%lu dibuang=%lu antre=%u | pembanding naif 1 Hz=%lu\n",
     (unsigned long)msgsGenerated, (unsigned long)msgsSent, (unsigned long)msgsDropped,
     qCount, (unsigned long)upS);
@@ -389,8 +353,7 @@ void setup() {
 
   Serial.println();
   Serial.println("# SMART LIGHTING ESP32-S3");
-  Serial.printf("# cloud=%d ultrasonic=%d optical_cal=%s\n", ENABLE_CLOUD, ENABLE_ULTRASONIC,
-                OPT_MIN_DELTA_FULL > 0 ? "ya" : "BELUM (deteksi anomali nonaktif)");
+  Serial.printf("# cloud=%d ultrasonic=%d\n", ENABLE_CLOUD, ENABLE_ULTRASONIC);
   Serial.println("# PIR warm-up 60 s, jangan bergerak di depan sensor");
 
 #if ENABLE_CLOUD
@@ -401,7 +364,7 @@ void setup() {
 #endif
 
   Serial.println("ms,mode,light_adc,ambient,pir,motion_rate,timeout_s,lamp,duty_pct,"
-                 "dist_cm,presence,opt_resp,anomaly,energy_s,mqtt,queue");
+                 "dist_cm,presence,energy_s,mqtt,queue");
   lastLoopMs = millis();
 }
 
@@ -444,13 +407,12 @@ void loop() {
     lastSampleMs = now;
     lightAdc = readLdr();
     // Ambien hanya diperbarui saat lampu mati dan LDR sudah stabil
-    if (lamp == LAMP_OFF && now - lastOffMs >= OPT_SETTLE_MS)
+    if (lamp == LAMP_OFF && now - lastOffMs >= AMB_SETTLE_MS)
       ambient = ambient * 0.8f + lightAdc * 0.2f;
   }
 
   control(now, trigger);
   rampDuty(now);
-  opticalCheck(now);
 
   // Telemetri: periodik + berbasis kejadian
   if (publishNow || now - lastTeleMs >= TELE_MS) {
@@ -465,10 +427,10 @@ void loop() {
 
   if (now - lastLogMs >= LOG_MS) {
     lastLogMs = now;
-    Serial.printf("%lu,%s,%d,%d,%d,%.2f,%lu,%s,%.1f,%.1f,%d,%d,%d,%.1f,%d,%u\n",
+    Serial.printf("%lu,%s,%d,%d,%d,%.2f,%lu,%s,%.1f,%.1f,%d,%.1f,%d,%u\n",
       (unsigned long)now, modeName(), lightAdc, (int)ambient, p, motionRate(now),
       (unsigned long)currentTimeoutS(now), lampName(lamp), dutyNow * 100.0f / DUTY_MAX,
-      distanceCm, occupied ? 1 : 0, optResponse, anomaly ? 1 : 0, energyS,
+      distanceCm, occupied ? 1 : 0, energyS,
       mqttUp ? 1 : 0, qCount);
   }
 
