@@ -2,13 +2,15 @@
 
 **Sistem Pencahayaan Adaptif Berbasis Edge Computing dengan Optimasi Energi dan Deteksi Anomali Aktuator Menggunakan ESP32-S3**
 
-Proyek akhir IoT.
+Proyek akhir IoT: lampu meja hemat energi otomatis. LED merah di breadboard dipakai sebagai pengganti lampu meja (tanpa tegangan PLN, tanpa relay).
+
+> **Perubahan lingkup:** deteksi anomali aktuator, optical feedback, dan alarm dibatalkan. Judul belum diubah.
 
 ## Konsep
 
 - PWM adaptif untuk kecerahan LED.
 - Adaptive timeout berdasarkan laju gerakan PIR (`motion_rate`).
-- Optical feedback lewat LDR untuk dugaan anomali aktuator.
+- LDR membaca cahaya ruangan (saat lampu mati) untuk menentukan kecerahan.
 - HC-SR04 sebagai pelengkap PIR (penahan kehadiran).
 - Kontrol lokal di Edge yang tetap berjalan saat offline.
 - ThingsBoard Cloud lewat MQTT TLS (port 8883, CA diverifikasi), tanpa Node-RED.
@@ -26,19 +28,19 @@ Fitur di atas adalah rancangan; status pengujiannya ada di tabel di bawah.
 | 2b. HC-SR04 | Belum |
 | 3. LED PWM | Belum |
 | 4. Integrasi kontrol lokal | Belum |
-| 5. Optical feedback | Belum |
+| 5. Optical feedback | Dibatalkan |
 | 6. Edge/offline + perbandingan pesan | Belum |
 | 7. ThingsBoard MQTT TLS | Belum |
-| 8. Dashboard + alarm | Belum |
+| 8. Dashboard (tanpa alarm) | Belum |
 | 9. Time-series, baseline vs adaptif | Belum |
 | 10. Keamanan | Belum |
 | 11. Finalisasi | Belum |
 
-> **Firmware `src/main/main.ino` belum di-compile dan belum diuji.** Konstanta bertanda `[KALIBRASI]` masih nilai awal, dan deteksi anomali nonaktif sampai Tahap 5.
+> **Firmware lolos compile (core 4.0.0) tetapi belum diuji di perangkat.** Konstanta bertanda `[KALIBRASI]` masih nilai awal.
 
 ## Perangkat keras
 
-ESP32-S3-N16R8 (YD-ESP32-23 V1.3), LDR + resistor 10 kOhm, PIR HC-SR501, HC-SR04, LED + resistor 220/560 Ohm.
+ESP32-S3-N16R8 (YD-ESP32-23 V1.3), LDR + resistor 10 kOhm, PIR HC-SR501, HC-SR04, LED merah + resistor 220/560 Ohm.
 
 Wiring dan catatan daya: [docs/hardware.md](docs/hardware.md).
 

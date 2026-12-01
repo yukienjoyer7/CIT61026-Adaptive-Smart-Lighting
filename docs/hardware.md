@@ -10,10 +10,12 @@ YD-ESP32-23 V1.3 (ESP32-S3-N16R8). GPIO35-37 tidak boleh dipakai (PSRAM octal). 
 |---|---|---|
 | LDR + 10 kOhm | 3V3 -> LDR -> titik tengah (GPIO4) -> 10 kOhm -> GND | Terverifikasi |
 | PIR HC-SR501 | VCC 3V3, OUT GPIO5, GND | Bekerja di 3V3, tes skenario belum |
-| LED + resistor | GPIO6 -> resistor -> LED -> GND | Belum dipasang |
+| LED merah + resistor 220/560 Ohm | GPIO6 -> resistor -> LED -> GND | Belum dipasang |
 | HC-SR04 | Vcc 3V3, Trig GPIO7, Echo GPIO15, GND | Belum dipasang; versi modul belum dikonfirmasi |
 
 Sebelum memasang HC-SR04: pastikan modul mendukung 3,3 V dari foto bagian belakangnya.
+
+LED merah adalah pengganti lampu meja. LDR diletakkan di sebelah LED; ini tidak mengganggu karena cahaya ruangan hanya dibaca saat lampu mati. Akibatnya, perubahan cahaya ruangan saat lampu menyala tidak terdeteksi.
 
 ## Hasil Tahap 1 (LDR)
 
@@ -27,3 +29,4 @@ Sebelum memasang HC-SR04: pastikan modul mendukung 3,3 V dari foto bagian belaka
 2. Resistor LED 220 atau 560 Ohm (330 Ohm tidak tersedia).
 3. HC-SR04 ditambahkan sebagai penahan kehadiran.
 4. Mode adaptif meredup dulu sebelum mati.
+5. Deteksi anomali aktuator, optical feedback, dan alarm dibatalkan (penyederhanaan lingkup).
