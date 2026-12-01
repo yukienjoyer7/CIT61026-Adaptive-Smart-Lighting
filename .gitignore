@@ -1,0 +1,11 @@
+# Rahasia (token, Wi-Fi, sertifikat) - jangan pernah di-commit
+secrets.h
+
+# Catatan internal / data pribadi anggota
+HANDOFF*.md
+Laporan*.pdf
+
+# Build dan file lokal
+build/
+.DS_Store
+*.log
