@@ -42,7 +42,7 @@ Fitur di atas adalah rancangan; status pengujiannya ada di tabel di bawah.
 
 ESP32-S3-N16R8 (YD-ESP32-23 V1.3), LDR + resistor 10 kOhm, PIR HC-SR501, HC-SR04, LED merah + resistor 220/560 Ohm.
 
-Wiring dan catatan daya: [docs/hardware.md](docs/hardware.md).
+Wiring dan catatan daya: [docs/hardware.md](docs/hardware.md). Arsitektur: [docs/architecture.md](docs/architecture.md).
 
 ## Cara pakai
 
@@ -58,7 +58,7 @@ Bawaan `ENABLE_CLOUD` = 0 (offline). Untuk cloud (Tahap 7), salin `src/main/secr
 ## Struktur
 
 ```
-src/main/    firmware dan template secrets
+src/main/    firmware (per modul) dan template secrets
 docs/        dokumentasi
 evidence/    bukti: hardware, serial-monitor, thingsboard, security, analysis
 ```
