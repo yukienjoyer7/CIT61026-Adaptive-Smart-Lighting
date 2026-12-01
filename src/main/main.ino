@@ -26,6 +26,7 @@
 #include <sys/time.h>
 #include "mqtt_client.h"
 #include "config.h"
+#include "sensors.h"
 
 #if ENABLE_CLOUD
 #include "secrets.h"          // WIFI_SSID, WIFI_PASS, TB_HOST, TB_TOKEN, TB_CA_CERT (jangan di-commit)
@@ -38,24 +39,17 @@ enum Lamp { LAMP_OFF, LAMP_ON, LAMP_DIM };
 Mode mode = MODE_ADAPTIVE;
 Lamp lamp = LAMP_OFF;
 
-int      lightAdc = 0;
-float    ambient  = 0;
 uint32_t dutyNow = 0, dutyTarget = 0;
 uint32_t lastActivityMs = 0, dimStartMs = 0, lastOffMs = 0;
-uint32_t lastRampMs = 0, lastSampleMs = 0, lastLogMs = 0, lastTeleMs = 0, lastUsMs = 0, lastLoopMs = 0;
+uint32_t lastRampMs = 0, lastLogMs = 0, lastTeleMs = 0, lastLoopMs = 0;
 uint32_t activationCount = 0;
 double   energyS = 0;              // proxy energi = sum(duty/duty_max * dt) dalam detik
 bool     publishNow = false;
 
-int      pirLast = LOW;
 bool     motionLatched = false;
 const uint8_t RISE_BUF = 64;
 uint32_t riseTimes[RISE_BUF];
 uint8_t  riseHead = 0, riseCount = 0;
-
-float    distanceCm = -1;
-bool     occupied = false;
-uint8_t  hitStreak = 0, missStreak = 0;
 
 uint32_t msgsGenerated = 0, msgsSent = 0, msgsDropped = 0;
 uint32_t countersResetMs = 0;
@@ -72,12 +66,6 @@ uint8_t qHead = 0, qTail = 0, qCount = 0;
 // =====================================================================
 const char* lampName(Lamp l) { return l == LAMP_ON ? "ON" : (l == LAMP_DIM ? "DIM" : "OFF"); }
 const char* modeName()       { return mode == MODE_ADAPTIVE ? "adaptive" : "baseline"; }
-
-int readLdr() {
-  uint32_t sum = 0;
-  for (uint8_t i = 0; i < 8; i++) { sum += analogRead(PIN_LDR); delayMicroseconds(100); }
-  return (int)(sum / 8);
-}
 
 void recordRise(uint32_t now) {
   riseTimes[riseHead] = now;
@@ -104,15 +92,6 @@ uint32_t computeDuty(float amb) {                      // makin gelap -> makin t
   x = constrain(x, 0.0f, 1.0f);
   float frac = DUTY_MIN_FRAC + x * (DUTY_MAX_FRAC - DUTY_MIN_FRAC);
   return (uint32_t)(frac * DUTY_MAX + 0.5f);
-}
-
-float readDistanceCm() {
-  digitalWrite(PIN_TRIG, LOW);  delayMicroseconds(2);
-  digitalWrite(PIN_TRIG, HIGH); delayMicroseconds(10);
-  digitalWrite(PIN_TRIG, LOW);
-  unsigned long us = pulseIn(PIN_ECHO, HIGH, US_TIMEOUT_US);
-  if (us == 0) return -1;
-  return us / 58.0f;
 }
 
 // ---------------- Lampu ----------------
@@ -288,18 +267,10 @@ void setup() {
   Serial.begin(115200);
   delay(1500);
 
-  analogReadResolution(12);
-  analogSetPinAttenuation(PIN_LDR, ADC_11db);
-  pinMode(PIN_PIR, INPUT_PULLDOWN);
-  pinMode(PIN_TRIG, OUTPUT);
-  pinMode(PIN_ECHO, INPUT);
-  digitalWrite(PIN_TRIG, LOW);
+  sensorsBegin();
 
   if (!ledcAttach(PIN_LED, PWM_FREQ_HZ, PWM_RES)) Serial.println("# GAGAL ledcAttach");
   ledcWrite(PIN_LED, 0);
-
-  lightAdc = readLdr();
-  ambient  = lightAdc;
 
   Serial.println();
   Serial.println("# SMART LIGHTING ESP32-S3");
@@ -328,38 +299,20 @@ void loop() {
   handleSerial(now);
 
   // PIR: RISE = gerakan baru
-  int p = digitalRead(PIN_PIR);
-  bool trigger = false;
-  if (p == HIGH && pirLast == LOW && now >= PIR_WARMUP_MS) {
-    trigger = true;
+  bool trigger = pirRisingEdge(now);
+  if (trigger) {
     recordRise(now);
     motionLatched = true;
     lastActivityMs = now;
   }
-  pirLast = p;
 
 #if ENABLE_ULTRASONIC
-  if (now - lastUsMs >= US_PERIOD_MS) {
-    lastUsMs = now;
-    distanceCm = readDistanceCm();
-    bool inRange = distanceCm > 0 && distanceCm >= PRES_MIN_CM && distanceCm <= PRES_MAX_CM;
-    if (inRange) { if (hitStreak < 255) hitStreak++; missStreak = 0; }
-    else         { if (missStreak < 255) missStreak++; hitStreak = 0; }
-    if (hitStreak >= US_HIT_N)   occupied = true;
-    if (missStreak >= US_MISS_N) occupied = false;
-    // Penahan: orang diam tetap dianggap ada (hanya mode adaptif, tidak menyalakan dari OFF)
-    if (occupied && mode == MODE_ADAPTIVE && lamp != LAMP_OFF) lastActivityMs = now;
-  }
+  // Penahan: orang diam tetap dianggap ada (hanya mode adaptif, tidak menyalakan dari OFF)
+  if (updateUltrasonic(now) && occupied && mode == MODE_ADAPTIVE && lamp != LAMP_OFF) lastActivityMs = now;
 #endif
 
-  // LDR
-  if (now - lastSampleMs >= SAMPLE_MS) {
-    lastSampleMs = now;
-    lightAdc = readLdr();
-    // Ambien hanya diperbarui saat lampu mati dan LDR sudah stabil
-    if (lamp == LAMP_OFF && now - lastOffMs >= AMB_SETTLE_MS)
-      ambient = ambient * 0.8f + lightAdc * 0.2f;
-  }
+  // Ambien hanya diperbarui saat lampu mati dan LDR sudah stabil
+  updateLdr(now, lamp == LAMP_OFF && now - lastOffMs >= AMB_SETTLE_MS);
 
   control(now, trigger);
   rampDuty(now);
@@ -378,7 +331,7 @@ void loop() {
   if (now - lastLogMs >= LOG_MS) {
     lastLogMs = now;
     Serial.printf("%lu,%s,%d,%d,%d,%.2f,%lu,%s,%.1f,%.1f,%d,%.1f,%d,%u\n",
-      (unsigned long)now, modeName(), lightAdc, (int)ambient, p, motionRate(now),
+      (unsigned long)now, modeName(), lightAdc, (int)ambient, pirLevel, motionRate(now),
       (unsigned long)currentTimeoutS(now), lampName(lamp), dutyNow * 100.0f / DUTY_MAX,
       distanceCm, occupied ? 1 : 0, energyS,
       mqttUp ? 1 : 0, qCount);
