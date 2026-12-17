@@ -7,6 +7,7 @@ enum Lamp { LAMP_OFF, LAMP_ON, LAMP_DIM };
 
 extern Mode     mode;
 extern Lamp     lamp;
+extern bool     distDimEnabled;  // true = redup berdasarkan jarak + LDR; false = normal (LDR saja)
 extern uint32_t dutyNow;
 extern uint32_t activationCount;
 extern double   energyS;         // proxy energi = sum(duty/duty_max * dt) dalam detik

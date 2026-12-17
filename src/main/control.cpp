@@ -1,8 +1,10 @@
 #include "control.h"
 #include "sensors.h"
+#include <math.h>
 
 Mode     mode = MODE_ADAPTIVE;
 Lamp     lamp = LAMP_OFF;
+bool     distDimEnabled = true;
 uint32_t dutyNow = 0;
 uint32_t activationCount = 0;
 double   energyS = 0;
@@ -11,6 +13,7 @@ bool     publishNow = false;
 
 static uint32_t dutyTarget = 0;
 static uint32_t lastActivityMs = 0, dimStartMs = 0, lastOffMs = 0, lastRampMs = 0, lastLoopMs = 0;
+static uint32_t brightSinceMs = 0;
 
 static const uint8_t RISE_BUF = 64;
 static uint32_t riseTimes[RISE_BUF];
@@ -39,10 +42,16 @@ uint32_t currentTimeoutS(uint32_t now) {
   return (uint32_t)t;
 }
 
-static uint32_t computeDuty(float amb) {                      // makin gelap -> makin terang
-  float x = (AMB_BRIGHT - amb) / (float)(AMB_BRIGHT - AMB_DARK);
-  x = constrain(x, 0.0f, 1.0f);
-  float frac = DUTY_MIN_FRAC + x * (DUTY_MAX_FRAC - DUTY_MIN_FRAC);
+static uint32_t computeDuty(float amb, float dist) {          // makin gelap (& makin dekat) -> makin terang
+  float ambFactor = (AMB_BRIGHT - amb) / (float)(AMB_BRIGHT - AMB_DARK);
+  ambFactor = constrain(ambFactor, 0.0f, 1.0f);
+  float level = ambFactor;
+  if (distDimEnabled && dist > 0.0f) {
+    float distFactor = (PRES_MAX_CM - dist) / (PRES_MAX_CM - DIST_BRIGHT_CM);
+    distFactor = constrain(distFactor, 0.0f, 1.0f);
+    level = ambFactor * distFactor;
+  }
+  float frac = DUTY_MIN_FRAC + level * (DUTY_MAX_FRAC - DUTY_MIN_FRAC);
   return (uint32_t)(frac * DUTY_MAX + 0.5f);
 }
 
@@ -60,17 +69,33 @@ static void lampOff(uint32_t now) {
   publishNow = true;
 }
 
-void control(uint32_t now, bool trigger) {
+void control(uint32_t now, bool present) {
   uint32_t timeoutS = currentTimeoutS(now);
+
+  if (mode == MODE_ADAPTIVE && lamp != LAMP_OFF) {
+    if (ambient >= AMB_OFF_MIN) {
+      if (brightSinceMs == 0) brightSinceMs = now;
+      else if (now - brightSinceMs >= BRIGHT_OFF_MS) {
+        brightSinceMs = 0;
+        lampOff(now);
+        return;
+      }
+    } else {
+      brightSinceMs = 0;
+    }
+  } else {
+    brightSinceMs = 0;
+  }
+
   switch (lamp) {
     case LAMP_OFF:
-      if (trigger && (mode == MODE_BASELINE || ambient <= AMB_ON_MAX)) {
+      if (present && (mode == MODE_BASELINE || ambient <= AMB_ON_MAX)) {
         lastActivityMs = now;
         lampOn(now);
       }
       break;
     case LAMP_ON:
-      dutyTarget = (mode == MODE_BASELINE) ? DUTY_MAX : computeDuty(ambient);
+      dutyTarget = (mode == MODE_BASELINE) ? DUTY_MAX : computeDuty(ambient, distSmooth);
       if (now - lastActivityMs >= timeoutS * 1000UL) {
         if (mode == MODE_ADAPTIVE) { lamp = LAMP_DIM; dimStartMs = now; publishNow = true; }
         else lampOff(now);
@@ -78,10 +103,17 @@ void control(uint32_t now, bool trigger) {
       break;
     case LAMP_DIM:
       dutyTarget = (uint32_t)(DIM_FRAC * DUTY_MAX);
-      if ((int32_t)(lastActivityMs - dimStartMs) > 0) { lamp = LAMP_ON; publishNow = true; }
+      if (present || (int32_t)(lastActivityMs - dimStartMs) > 0) { lamp = LAMP_ON; publishNow = true; }
       else if (now - dimStartMs >= DIM_GRACE_S * 1000UL) lampOff(now);
       break;
   }
+}
+
+static uint32_t gammaPwm(uint32_t linearDuty) {
+  if (linearDuty == 0) return 0;
+  float norm = linearDuty / (float)DUTY_MAX;
+  uint32_t out = (uint32_t)(powf(norm, 2.5f) * DUTY_MAX + 0.5f);
+  return out < 2 ? 2 : out;
 }
 
 void rampDuty(uint32_t now) {
@@ -91,7 +123,7 @@ void rampDuty(uint32_t now) {
   if (dutyNow < dutyTarget)      dutyNow = min(dutyTarget, dutyNow + step);
   else if (dutyNow > dutyTarget) dutyNow = (dutyNow - dutyTarget > step) ? dutyNow - step : dutyTarget;
   else return;
-  ledcWrite(PIN_LED, dutyNow);
+  ledcWrite(PIN_LED, gammaPwm(dutyNow));
 }
 
 void controlBegin() {
@@ -113,9 +145,10 @@ void onMotion(uint32_t now) {
 }
 
 void onPresence(uint32_t now) {
-  if (mode == MODE_ADAPTIVE && lamp != LAMP_OFF) lastActivityMs = now;
+  if (lamp != LAMP_OFF) lastActivityMs = now;
 }
 
 bool ambientUpdateAllowed(uint32_t now) {
-  return lamp == LAMP_OFF && now - lastOffMs >= AMB_SETTLE_MS;
+  (void)now;
+  return true;
 }
