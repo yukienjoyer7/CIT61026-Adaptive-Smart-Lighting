@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adaptive Smart Lighting Dashboard</title>
+  <style>
+    :root {
+      --bg: #f4efe6;
+      --surface: #fbf8f2;
+      --surface-alt: #ece4d6;
+      --border: #cfc4b2;
+      --ink: #1f1a14;
+      --ink-muted: #594e42;
+      --accent: #9a4a0b;
+      --accent-ink: #ffffff;
+      --ok: #1b6b3a;
+      --warn: #8a5600;
+      --err: #a62626;
+      --line-amb: #1e5aa8;
+      --line-duty: #1b6b3a;
+      --line-us: #0f766e;
+      --thresh-on: #1b6b3a;
+      --thresh-off: #a62626;
+      --radius: 8px;
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #151311;
+      --surface: #1e1b18;
+      --surface-alt: #282420;
+      --border: #423b33;
+      --ink: #f3ede2;
+      --ink-muted: #bfb4a4;
+      --accent: #e59338;
+      --accent-ink: #151311;
+      --ok: #57c47d;
+      --warn: #e5b34c;
+      --err: #f06c64;
+      --line-amb: #6fa8f5;
+      --line-duty: #57c47d;
+      --line-us: #4fd1c5;
+      --thresh-on: #57c47d;
+      --thresh-off: #f06c64;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.45;
+    }
+
+    button, a[href], input, summary { font: inherit; }
+    button, a[href], summary { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: 0.52; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+    .wrap {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 18px 16px 36px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.875rem;
+      color: var(--ink-muted);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--ink-muted);
+      flex: none;
+    }
+
+    .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--err); }
+    .dot.warn { background: var(--warn); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 0.86rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-alt);
+      border-color: var(--ink-muted);
+    }
+
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .btn.primary:hover:not(:disabled) {
+      background: var(--accent);
+      filter: brightness(1.06);
+    }
+
+    .btn.danger {
+      border-color: var(--err);
+      color: var(--err);
+    }
+
+    .btn.active {
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+
+    .btn-sm {
+      min-height: 36px;
+      padding: 0 10px;
+      font-size: 0.8rem;
+    }
+
+    .banner {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--err);
+      background: var(--surface);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.88rem;
+    }
+
+    .banner.hidden { display: none; }
+
+    .port-form {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .port-form label { font-size: 0.82rem; color: var(--ink-muted); }
+
+    .port-form input, .note-input {
+      min-height: 44px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 0.84rem;
+    }
+
+    .note-input {
+      min-height: 36px;
+      width: 150px;
+    }
+
+    main {
+      margin-top: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .feedback {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr 1fr 1fr;
+      gap: 12px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .panel h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .kpi-label {
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      display: block;
+    }
+
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.65rem;
+      font-weight: 700;
+      line-height: 1.2;
+      margin-top: 4px;
+      display: block;
+    }
+
+    .kpi-sub {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      margin-top: 4px;
+      display: block;
+    }
+
+    .duty-track {
+      margin-top: 10px;
+      height: 10px;
+      background: var(--surface-alt);
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .duty-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .chart-box {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      padding: 12px;
+    }
+
+    .chart-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .chart-head h3 {
+      margin: 0;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .chart-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+    }
+
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      margin-bottom: 6px;
+      font-family: var(--font-mono);
+    }
+
+    .swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      margin-right: 5px;
+      vertical-align: -1px;
+    }
+
+    .swatch-dash {
+      display: inline-block;
+      width: 14px;
+      height: 0;
+      border-top: 2px dashed currentColor;
+      margin-right: 5px;
+      vertical-align: 3px;
+    }
+
+    svg.spark {
+      width: 100%;
+      height: 140px;
+      display: block;
+    }
+
+    /* MongoDB Usage Log & Data Management */
+    .usage-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .usage-head h2 { margin: 0; }
+
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .stat-tile {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      padding: 10px 12px;
+    }
+
+    .stat-tile .kpi-val { font-size: 1.25rem; }
+
+    .usage-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+    }
+
+    table.log-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+
+    table.log-table th,
+    table.log-table td {
+      padding: 10px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    table.log-table th {
+      background: var(--surface-alt);
+      color: var(--ink-muted);
+      font-weight: 700;
+      font-size: 0.78rem;
+    }
+
+    table.log-table tr:last-child td { border-bottom: none; }
+
+    .num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .note-cell {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ttl-bar {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+    }
+
+    .empty-msg {
+      padding: 24px 12px;
+      text-align: center;
+      color: var(--ink-muted);
+      font-size: 0.88rem;
+    }
+
+    details.serial-drawer {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+    }
+
+    details.serial-drawer summary {
+      font-weight: 700;
+      font-size: 0.92rem;
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+    }
+
+    .log-box {
+      margin-top: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      max-height: 190px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .log-line { padding: 2px 0; border-bottom: 1px dashed var(--border); }
+    .log-line:last-child { border-bottom: none; }
+    .log-t { color: var(--ink-muted); margin-right: 8px; }
+
+    footer {
+      margin-top: 24px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    @media (max-width: 900px) {
+      .kpi-grid, .summary-strip { grid-template-columns: repeat(2, 1fr); }
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 520px) {
+      .kpi-grid, .summary-strip { grid-template-columns: 1fr; }
+      .port-form input { width: 100%; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>Adaptive Smart Lighting</h1>
+        <p>ESP32-S3 Edge Control, Live Sensors, and MongoDB Usage Log</p>
+      </div>
+      <div class="header-actions">
+        <div class="pill" role="status" aria-live="polite">
+          <span id="connDot" class="dot warn" aria-hidden="true"></span>
+          <span id="connText">Connecting...</span>
+        </div>
+        <div class="pill" role="status" aria-live="polite">
+          <span id="mongoDot" class="dot warn" aria-hidden="true"></span>
+          <span id="mongoText">MongoDB...</span>
+        </div>
+        <button id="themeBtn" type="button" class="btn" aria-pressed="false">Dark mode</button>
+      </div>
+    </header>
+
+    <div id="statusBanner" class="banner hidden" role="alert">
+      <span id="bannerMsg">Disconnected from serial port.</span>
+      <form id="reconnectForm" class="port-form">
+        <label for="portInput">Port</label>
+        <input id="portInput" name="port" type="text" value="/dev/ttyACM0" autocomplete="off">
+        <button type="submit" class="btn">Reconnect</button>
+      </form>
+    </div>
+
+    <main>
+      <section class="toolbar" aria-label="Device controls">
+        <div class="btn-group">
+          <button id="btnAdaptive" type="button" class="btn" data-cmd="a">Adaptive</button>
+          <button id="btnBaseline" type="button" class="btn" data-cmd="b">Baseline</button>
+          <button id="btnDistDim" type="button" class="btn" data-cmd="d">Distance Dimming: ON</button>
+          <button id="btnReset" type="button" class="btn" data-cmd="r">Reset Counters</button>
+        </div>
+        <div class="btn-group">
+          <button id="btnPause" type="button" class="btn" aria-pressed="false">Pause Graph</button>
+        </div>
+        <span id="cmdFeedback" class="feedback" aria-live="polite">Ready</span>
+      </section>
+
+      <section class="kpi-grid" aria-label="Current lamp status">
+        <div class="panel">
+          <span class="kpi-label">Lamp Output (Gamma PWM)</span>
+          <span id="vLamp" class="kpi-val">-</span>
+          <span id="vDutyText" class="kpi-sub">Brightness: -</span>
+          <div class="duty-track" aria-hidden="true">
+            <div id="dutyFill" class="duty-fill"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <span class="kpi-label">Room Light (LDR)</span>
+          <span id="vAmbient" class="kpi-val">-</span>
+          <span id="vAmbNote" class="kpi-sub">ON &le; 2500 | OFF &ge; 2900</span>
+        </div>
+        <div class="panel">
+          <span class="kpi-label">Desk Distance (HC-SR04)</span>
+          <span id="vDist" class="kpi-val">-</span>
+          <span id="vPresence" class="kpi-sub">Seat band: 5-80 cm</span>
+        </div>
+        <div class="panel">
+          <span class="kpi-label">Energy &amp; Cloud</span>
+          <span id="vEnergy" class="kpi-val">-</span>
+          <span id="vCloud" class="kpi-sub">MQTT TLS: - | Queue: -</span>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Live sensor graphs">
+        <h2>Live Sensor Trends (last 180 seconds)</h2>
+        <div id="chartEmpty" class="empty-msg">Waiting for first reading from ESP32-S3...</div>
+        <div id="chartArea" class="charts-grid" hidden>
+          <div class="chart-box">
+            <div class="chart-head">
+              <h3>LDR Ambient Light &amp; LED Output</h3>
+              <span id="cLdrVal" class="chart-val">-</span>
+            </div>
+            <div class="chart-legend">
+              <span><span class="swatch" style="background:var(--line-amb)"></span>Ambient (0-4095)</span>
+              <span><span class="swatch" style="background:var(--line-duty)"></span>PWM Duty (0-100%)</span>
+              <span style="color:var(--thresh-on)"><span class="swatch-dash"></span>ON &le; 2500</span>
+              <span style="color:var(--thresh-off)"><span class="swatch-dash"></span>OFF &ge; 2900</span>
+            </div>
+            <svg id="svgLight" class="spark" viewBox="0 0 600 140" preserveAspectRatio="none" role="img" aria-label="Ambient light and PWM duty trend"></svg>
+          </div>
+
+          <div class="chart-box">
+            <div class="chart-head">
+              <h3>HC-SR04 Distance &amp; Seat Presence</h3>
+              <span id="cUsVal" class="chart-val">-</span>
+            </div>
+            <div class="chart-legend">
+              <span><span class="swatch" style="background:var(--line-us)"></span>Distance (0-150 cm)</span>
+              <span><span class="swatch" style="background:var(--accent)"></span>Presence (0/1)</span>
+              <span><span class="swatch-dash"></span>Seat band 5-80 cm</span>
+            </div>
+            <svg id="svgUs" class="spark" viewBox="0 0 600 140" preserveAspectRatio="none" role="img" aria-label="Ultrasonic distance and seat presence trend"></svg>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Usage log and MongoDB data management">
+        <div class="usage-head">
+          <h2>Usage Log &amp; Data Management (MongoDB)</h2>
+          <div class="btn-group">
+            <a class="btn btn-sm primary" href="/api/export/sessions.csv" download>Export Sessions CSV</a>
+            <a class="btn btn-sm" href="/api/export/sessions.json" download>Export JSON</a>
+            <a class="btn btn-sm" href="/api/export.csv" download>Raw 1 Hz CSV</a>
+          </div>
+        </div>
+
+        <div class="summary-strip" aria-label="Usage summary">
+          <div class="stat-tile">
+            <span class="kpi-label">Recorded Sessions</span>
+            <span id="sSessions" class="kpi-val">-</span>
+            <span id="sSplit" class="kpi-sub">Adaptive: - | Baseline: -</span>
+          </div>
+          <div class="stat-tile">
+            <span class="kpi-label">Total On-Time</span>
+            <span id="sDuration" class="kpi-val">-</span>
+            <span id="sActive" class="kpi-sub">Idle</span>
+          </div>
+          <div class="stat-tile">
+            <span class="kpi-label">Avg Brightness</span>
+            <span id="sAvgDuty" class="kpi-val">-</span>
+            <span id="sEnergy" class="kpi-sub">Energy proxy: -</span>
+          </div>
+          <div class="stat-tile">
+            <span class="kpi-label">Estimated Energy Saved</span>
+            <span id="sSaved" class="kpi-val">-</span>
+            <span class="kpi-sub">vs 100% full-on lamp</span>
+          </div>
+        </div>
+
+        <div class="usage-bar">
+          <div class="btn-group" role="group" aria-label="Filter sessions by mode">
+            <button type="button" class="btn btn-sm active" data-filter="all">All</button>
+            <button type="button" class="btn btn-sm" data-filter="adaptive">Adaptive</button>
+            <button type="button" class="btn btn-sm" data-filter="baseline">Baseline</button>
+            <button id="btnRefreshUsage" type="button" class="btn btn-sm">Refresh Log</button>
+          </div>
+          <div class="btn-group">
+            <button id="btnPurgeTelemetry" type="button" class="btn btn-sm">Clear Raw Samples</button>
+            <button id="btnPurgeSessions" type="button" class="btn btn-sm danger">Clear All Sessions</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th scope="col">Ended (WIB)</th>
+                <th scope="col">Duration</th>
+                <th scope="col">Mode</th>
+                <th scope="col">Avg PWM</th>
+                <th scope="col">Saved</th>
+                <th scope="col">Off Reason</th>
+                <th scope="col">User Note</th>
+                <th scope="col">Action</th>
+              </tr>
+            </thead>
+            <tbody id="sessionsBody">
+              <tr><td colspan="8" class="empty-msg">Loading usage sessions from MongoDB...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="ttl-bar">
+          <span id="ttlInfo">MongoDB TTL retention policy: raw telemetry 7 days, usage sessions 90 days.</span>
+          <span id="mongoCounts" class="num">-</span>
+        </div>
+      </section>
+
+      <details class="serial-drawer">
+        <summary>Raw Serial Monitor Stream (click to expand)</summary>
+        <div id="logBox" class="log-box">Waiting for serial lines...</div>
+      </details>
+    </main>
+
+    <footer>
+      <span>CIT61026 Adaptive Smart Lighting (ESP32-S3 + MongoDB + ThingsBoard TLS 8883)</span>
+      <span id="sampleCount">0 live samples in view</span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const MAX_PTS = 180;
+      const MAX_LOGS = 40;
+      let history = [];
+      let logs = [];
+      let paused = false;
+      let currentFilter = "all";
+
+      const $ = (id) => document.getElementById(id);
+
+      // Theme toggle
+      const themeBtn = $("themeBtn");
+      function applyTheme(theme) {
+        document.documentElement.setAttribute("data-theme", theme);
+        const isDark = theme === "dark";
+        themeBtn.textContent = isDark ? "Light mode" : "Dark mode";
+        themeBtn.setAttribute("aria-pressed", String(isDark));
+        try { localStorage.setItem("sl_theme", theme); } catch (_) {}
+      }
+      const savedTheme = (() => { try { return localStorage.getItem("sl_theme"); } catch (_) { return null; } })();
+      applyTheme(savedTheme === "dark" ? "dark" : "light");
+      themeBtn.addEventListener("click", () => {
+        applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+      });
+
+      function fmtDur(sec) {
+        const s = Math.round(sec);
+        if (s < 60) return `${s} s`;
+        const m = Math.floor(s / 60);
+        return `${m}m ${s % 60}s`;
+      }
+
+      function fmtTime(val) {
+        if (!val) return "-";
+        // Already formatted as "YYYY-MM-DD HH:MM:SS WIB"
+        const m = String(val).match(/(\d{2}:\d{2}:\d{2}\s*WIB)/);
+        if (m) return m[1];
+        try {
+          return new Date(val).toLocaleTimeString("id-ID", {
+            timeZone: "Asia/Jakarta",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false
+          }) + " WIB";
+        } catch (_) {
+          return String(val);
+        }
+      }
+
+      function renderState(st) {
+        const dot = $("connDot");
+        const txt = $("connText");
+        const banner = $("statusBanner");
+        if (st.port && document.activeElement !== $("portInput")) {
+          $("portInput").value = st.port;
+        }
+        if (st.connected) {
+          dot.className = "dot ok";
+          txt.textContent = `ESP32 ${st.port}`;
+          banner.classList.add("hidden");
+        } else {
+          dot.className = "dot err";
+          txt.textContent = "ESP32 Disconnected";
+          banner.classList.remove("hidden");
+          $("bannerMsg").textContent = st.error || `Disconnected from ${st.port}.`;
+        }
+        if (typeof st.dist_dim_enabled === "boolean") {
+          $("btnDistDim").textContent = st.dist_dim_enabled ? "Distance Dimming: ON" : "Distance Dimming: OFF";
+          $("btnDistDim").classList.toggle("active", st.dist_dim_enabled);
+        }
+      }
+
+      function yCoord(val, maxVal, H, pad) {
+        const clamped = Math.max(0, Math.min(maxVal, val));
+        return H - pad - (clamped / maxVal) * (H - pad * 2);
+      }
+
+      function polyline(pts, maxVal, color, width, skipNeg) {
+        if (pts.length < 2) return "";
+        const W = 600, H = 140, pad = 8;
+        const step = (W - pad * 2) / Math.max(1, pts.length - 1);
+        let segs = [], cur = [];
+        for (let i = 0; i < pts.length; i++) {
+          const v = pts[i];
+          if (skipNeg && v < 0) {
+            if (cur.length >= 2) segs.push(cur);
+            cur = [];
+            continue;
+          }
+          cur.push(`${(pad + i * step).toFixed(1)},${yCoord(v, maxVal, H, pad).toFixed(1)}`);
+        }
+        if (cur.length >= 2) segs.push(cur);
+        return segs.map((s) => `<polyline fill="none" stroke="${color}" stroke-width="${width}" points="${s.join(" ")}" />`).join("");
+      }
+
+      function stepLine(pts, maxVal, color, width) {
+        if (pts.length < 2) return "";
+        const W = 600, H = 140, pad = 8;
+        const step = (W - pad * 2) / Math.max(1, pts.length - 1);
+        let d = "";
+        for (let i = 0; i < pts.length; i++) {
+          const x = (pad + i * step).toFixed(1);
+          const y = yCoord(pts[i], maxVal, H, pad).toFixed(1);
+          if (i === 0) d += `M${x},${y}`;
+          else d += ` L${x},${yCoord(pts[i - 1], maxVal, H, pad).toFixed(1)} L${x},${y}`;
+        }
+        return `<path fill="none" stroke="${color}" stroke-width="${width}" d="${d}" />`;
+      }
+
+      function hLine(val, maxVal, color, label) {
+        const H = 140, pad = 8;
+        const y = yCoord(val, maxVal, H, pad).toFixed(1);
+        const ty = Math.max(12, Math.min(H - 4, Number(y) - 3)).toFixed(1);
+        return (
+          `<line x1="8" y1="${y}" x2="592" y2="${y}" stroke="${color}" stroke-dasharray="5 4" stroke-width="1.5" />` +
+          `<text x="12" y="${ty}" fill="${color}" font-size="10" font-family="ui-monospace, monospace">${label}</text>`
+        );
+      }
+
+      function renderCharts() {
+        if (history.length === 0) {
+          $("chartEmpty").hidden = false;
+          $("chartArea").hidden = true;
+          return;
+        }
+        $("chartEmpty").hidden = true;
+        $("chartArea").hidden = false;
+
+        $("svgLight").innerHTML =
+          hLine(2900, 4095, "var(--thresh-off)", "OFF >= 2900") +
+          hLine(2500, 4095, "var(--thresh-on)", "ON <= 2500") +
+          polyline(history.map((d) => d.ambient), 4095, "var(--line-amb)", 2, false) +
+          polyline(history.map((d) => d.duty_pct), 100, "var(--line-duty)", 2.2, false);
+
+        $("svgUs").innerHTML =
+          hLine(80, 150, "var(--border)", "80 cm") +
+          hLine(5, 150, "var(--border)", "5 cm") +
+          stepLine(history.map((d) => d.presence), 1, "var(--accent)", 1.75) +
+          polyline(history.map((d) => d.dist_cm), 150, "var(--line-us)", 2, true);
+      }
+
+      function renderLatest(s) {
+        if (!s) return;
+        $("vLamp").textContent = s.lamp;
+        $("vDutyText").textContent = `Brightness: ${s.duty_pct.toFixed(1)}% (${s.mode})`;
+        $("dutyFill").style.width = `${Math.max(0, Math.min(100, s.duty_pct))}%`;
+        $("btnAdaptive").classList.toggle("active", s.mode === "adaptive");
+        $("btnBaseline").classList.toggle("active", s.mode === "baseline");
+
+        $("vAmbient").textContent = `${s.ambient} ADC`;
+        if (s.ambient <= 2500) $("vAmbNote").textContent = "Dark (<= 2500, lamp enabled)";
+        else if (s.ambient >= 2900) $("vAmbNote").textContent = "Bright (>= 2900, auto-OFF)";
+        else $("vAmbNote").textContent = "Hysteresis band (2500-2900)";
+
+        $("vDist").textContent = s.dist_cm < 0 ? "No echo" : `${s.dist_cm.toFixed(1)} cm`;
+        $("vPresence").textContent = s.presence === 1 ? "Seat: Occupied (5-80 cm)" : "Seat: Vacant";
+
+        $("vEnergy").textContent = `${s.energy_s.toFixed(1)} s`;
+        $("vCloud").textContent = `MQTT TLS: ${s.mqtt === 1 ? "UP" : "OFF"} | Queue: ${s.queue}`;
+
+        $("cLdrVal").textContent = `Amb ${s.ambient} | PWM ${s.duty_pct.toFixed(1)}%`;
+        $("cUsVal").textContent = (s.dist_cm < 0 ? "no echo" : `${s.dist_cm.toFixed(1)} cm`) + ` | ${s.presence === 1 ? "Occupied" : "Vacant"}`;
+        $("sampleCount").textContent = `${history.length} live samples in view`;
+      }
+
+      function renderLogs() {
+        const box = $("logBox");
+        if (logs.length === 0) { box.textContent = "Waiting for serial lines..."; return; }
+        const frag = document.createDocumentFragment();
+        for (const item of logs) {
+          const div = document.createElement("div");
+          div.className = "log-line";
+          const t = document.createElement("span");
+          t.className = "log-t";
+          t.textContent = item.t;
+          div.appendChild(t);
+          div.appendChild(document.createTextNode(item.line));
+          frag.appendChild(div);
+        }
+        box.textContent = "";
+        box.appendChild(frag);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      // MongoDB Usage Log UI
+      async function loadUsage() {
+        try {
+          const res = await fetch(`/api/usage?mode=${encodeURIComponent(currentFilter)}&limit=50`);
+          const data = await res.json();
+          const m = data.mongo;
+          const s = data.summary;
+
+          $("mongoDot").className = m.connected ? "dot ok" : "dot err";
+          $("mongoText").textContent = m.connected ? `MongoDB: ${m.db}` : "MongoDB Offline";
+          $("ttlInfo").textContent = m.connected
+            ? `MongoDB TTL policy active: raw telemetry expires after ${m.ttl_telemetry_days} days, usage sessions after ${m.ttl_sessions_days} days.`
+            : `MongoDB unavailable: ${m.error || "check mongod service"}`;
+          $("mongoCounts").textContent = m.connected
+            ? `${m.telemetry_count} raw docs | ${m.session_count} sessions`
+            : "-";
+
+          $("sSessions").textContent = String(s.total_sessions);
+          $("sSplit").textContent = `Adaptive: ${s.adaptive_sessions} | Baseline: ${s.baseline_sessions}`;
+          $("sDuration").textContent = fmtDur(s.total_duration_s);
+          $("sActive").textContent = data.active_session
+            ? `Active now: ${fmtDur(data.active_session.duration_s)} (${data.active_session.mode})`
+            : "Lamp idle";
+          $("sAvgDuty").textContent = `${s.avg_duty_pct.toFixed(1)}%`;
+          $("sEnergy").textContent = `Energy proxy: ${s.total_energy_s.toFixed(1)} s`;
+          $("sSaved").textContent = `${s.avg_saved_pct.toFixed(1)}%`;
+
+          const tbody = $("sessionsBody");
+          tbody.textContent = "";
+
+          if (!m.connected) {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `<td colspan="8" class="empty-msg">MongoDB is not connected. Start mongod to record and manage usage sessions.</td>`;
+            tbody.appendChild(tr);
+            return;
+          }
+
+          if (data.sessions.length === 0) {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `<td colspan="8" class="empty-msg">No completed usage sessions yet. Turn the lamp ON then OFF to record the first session in MongoDB.</td>`;
+            tbody.appendChild(tr);
+            return;
+          }
+
+          for (const row of data.sessions) {
+            const tr = document.createElement("tr");
+            const reasonLabel = row.off_reason === "bright_room" ? "Bright room" : "Seat vacant";
+
+            tr.innerHTML =
+              `<td class="num">${fmtTime(row.ended_at)}</td>` +
+              `<td class="num">${fmtDur(row.duration_s)}</td>` +
+              `<td>${row.mode}</td>` +
+              `<td class="num">${row.avg_duty_pct.toFixed(1)}%</td>` +
+              `<td class="num">${row.saved_pct.toFixed(1)}%</td>` +
+              `<td>${reasonLabel}</td>`;
+
+            const tdNote = document.createElement("td");
+            const noteWrap = document.createElement("div");
+            noteWrap.className = "note-cell";
+            const inp = document.createElement("input");
+            inp.type = "text";
+            inp.className = "note-input";
+            inp.value = row.note || "";
+            inp.placeholder = "Add note...";
+            inp.setAttribute("aria-label", `Note for session ${row.id}`);
+            const btnSave = document.createElement("button");
+            btnSave.type = "button";
+            btnSave.className = "btn btn-sm";
+            btnSave.textContent = "Save";
+            btnSave.addEventListener("click", async () => {
+              btnSave.disabled = true;
+              const r = await fetch(`/api/sessions/${encodeURIComponent(row.id)}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ note: inp.value })
+              });
+              const j = await r.json();
+              $("cmdFeedback").textContent = j.ok ? "Note saved to MongoDB" : `Error: ${j.message}`;
+              btnSave.disabled = false;
+            });
+            noteWrap.appendChild(inp);
+            noteWrap.appendChild(btnSave);
+            tdNote.appendChild(noteWrap);
+            tr.appendChild(tdNote);
+
+            const tdAct = document.createElement("td");
+            const btnDel = document.createElement("button");
+            btnDel.type = "button";
+            btnDel.className = "btn btn-sm danger";
+            btnDel.textContent = "Delete";
+            btnDel.addEventListener("click", async () => {
+              const r = await fetch(`/api/sessions/${encodeURIComponent(row.id)}`, { method: "DELETE" });
+              const j = await r.json();
+              $("cmdFeedback").textContent = j.ok ? "Session deleted from MongoDB" : `Error: ${j.message}`;
+              loadUsage();
+            });
+            tdAct.appendChild(btnDel);
+            tr.appendChild(tdAct);
+
+            tbody.appendChild(tr);
+          }
+        } catch (err) {
+          $("mongoDot").className = "dot err";
+          $("mongoText").textContent = "Usage API Error";
+        }
+      }
+
+      // Commands
+      async function sendCmd(cmd) {
+        $("cmdFeedback").textContent = `Sending '${cmd}'...`;
+        try {
+          const res = await fetch("/api/cmd", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cmd })
+          });
+          const data = await res.json();
+          $("cmdFeedback").textContent = data.ok ? `OK: ${data.message}` : `Error: ${data.message}`;
+        } catch (err) {
+          $("cmdFeedback").textContent = `Request failed: ${err.message}`;
+        }
+      }
+
+      document.querySelectorAll("button[data-cmd]").forEach((btn) => {
+        btn.addEventListener("click", () => sendCmd(btn.dataset.cmd));
+      });
+
+      document.querySelectorAll("button[data-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentFilter = btn.dataset.filter;
+          document.querySelectorAll("button[data-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+          loadUsage();
+        });
+      });
+
+      $("btnRefreshUsage").addEventListener("click", loadUsage);
+
+      $("btnPurgeTelemetry").addEventListener("click", async () => {
+        if (!window.confirm("Delete all raw 1 Hz telemetry samples from MongoDB?")) return;
+        const res = await fetch("/api/sessions/purge", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ scope: "telemetry" })
+        });
+        const j = await res.json();
+        $("cmdFeedback").textContent = j.message;
+        loadUsage();
+      });
+
+      $("btnPurgeSessions").addEventListener("click", async () => {
+        if (!window.confirm("Delete all recorded usage sessions from MongoDB?")) return;
+        const res = await fetch("/api/sessions/purge", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ scope: "sessions" })
+        });
+        const j = await res.json();
+        $("cmdFeedback").textContent = j.message;
+        loadUsage();
+      });
+
+      $("btnPause").addEventListener("click", () => {
+        paused = !paused;
+        $("btnPause").textContent = paused ? "Resume Graph" : "Pause Graph";
+        $("btnPause").setAttribute("aria-pressed", String(paused));
+        if (!paused && history.length > 0) {
+          renderLatest(history[history.length - 1]);
+          renderCharts();
+          renderLogs();
+        }
+      });
+
+      $("reconnectForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        await fetch("/api/reconnect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ port: $("portInput").value.trim() })
+        });
+      });
+
+      // SSE
+      const es = new EventSource("/api/stream");
+      es.addEventListener("snapshot", (ev) => {
+        const snap = JSON.parse(ev.data);
+        renderState(snap.state);
+        history = (snap.history || []).slice(-MAX_PTS);
+        logs = (snap.logs || []).slice(-MAX_LOGS);
+        if (history.length > 0) renderLatest(history[history.length - 1]);
+        renderCharts();
+        renderLogs();
+      });
+      es.addEventListener("state", (ev) => renderState(JSON.parse(ev.data)));
+      es.addEventListener("usage_updated", () => loadUsage());
+      es.addEventListener("sample", (ev) => {
+        const s = JSON.parse(ev.data);
+        history.push(s);
+        if (history.length > MAX_PTS) history.shift();
+        if (!paused) {
+          renderLatest(s);
+          renderCharts();
+        }
+      });
+      es.addEventListener("log", (ev) => {
+        logs.push(JSON.parse(ev.data));
+        if (logs.length > MAX_LOGS) logs.shift();
+        if (!paused) renderLogs();
+      });
+      es.onerror = () => {
+        $("connDot").className = "dot err";
+        $("connText").textContent = "Server offline";
+        $("statusBanner").classList.remove("hidden");
+        $("bannerMsg").textContent = "Lost connection to local Python dashboard server.";
+      };
+
+      loadUsage();
+      setInterval(loadUsage, 3000);
+    })();
+  </script>
+</body>
+</html>
