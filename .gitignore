@@ -7,5 +7,11 @@ Laporan*.pdf
 
 # Build dan file lokal
 build/
+.venv/
+tools/.venv/
+.agents/
+AGENTS.md
+thingsboard.json
+rancangan*.html
 .DS_Store
 *.log
