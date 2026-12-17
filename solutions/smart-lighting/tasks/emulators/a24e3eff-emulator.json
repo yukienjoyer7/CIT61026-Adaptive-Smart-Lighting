@@ -1,0 +1,167 @@
+{
+    "entityType": "DEVICE",
+    "entityId": "a24e3eff-0b92-470c-82ae-64cf55919ff5",
+    "telemetryProfiles": [
+        {
+            "key": "light_adc",
+            "valueStrategy": {
+                "type": "NATURAL",
+                "minStartValue": 1200,
+                "maxStartValue": 2400,
+                "minLowValue": 180,
+                "maxLowValue": 600,
+                "minHighValue": 3200,
+                "maxHighValue": 3900,
+                "minIncrement": 120,
+                "maxIncrement": 350,
+                "minDecrement": 120,
+                "maxDecrement": 350
+            }
+        },
+        {
+            "key": "ambient_light_est",
+            "valueStrategy": {
+                "type": "NATURAL",
+                "minStartValue": 1250,
+                "maxStartValue": 2350,
+                "minLowValue": 200,
+                "maxLowValue": 650,
+                "minHighValue": 3150,
+                "maxHighValue": 3850,
+                "minIncrement": 100,
+                "maxIncrement": 280,
+                "minDecrement": 100,
+                "maxDecrement": 280
+            }
+        },
+        {
+            "key": "distance_cm",
+            "valueStrategy": {
+                "type": "NATURAL",
+                "minStartValue": 45,
+                "maxStartValue": 65,
+                "minLowValue": 25,
+                "maxLowValue": 40,
+                "minHighValue": 75,
+                "maxHighValue": 130,
+                "minIncrement": 3,
+                "maxIncrement": 12,
+                "minDecrement": 3,
+                "maxDecrement": 12
+            }
+        },
+        {
+            "key": "presence_detected",
+            "valueStrategy": {
+                "type": "EVENT",
+                "defaultValue": false,
+                "anomalyValue": true,
+                "anomalyChance": 2
+            }
+        },
+        {
+            "key": "motion_detected",
+            "valueStrategy": {
+                "type": "EVENT",
+                "defaultValue": false,
+                "anomalyValue": true,
+                "anomalyChance": 3
+            }
+        },
+        {
+            "key": "motion_rate",
+            "valueStrategy": {
+                "type": "NATURAL",
+                "minStartValue": 0.4,
+                "maxStartValue": 1.6,
+                "minLowValue": 0.0,
+                "maxLowValue": 0.4,
+                "minHighValue": 2.5,
+                "maxHighValue": 6.0,
+                "minIncrement": 0.2,
+                "maxIncrement": 0.8,
+                "minDecrement": 0.2,
+                "maxDecrement": 0.8
+            }
+        },
+        {
+            "key": "adaptive_timeout_s",
+            "valueStrategy": {
+                "type": "NATURAL",
+                "minStartValue": 45,
+                "maxStartValue": 90,
+                "minLowValue": 30,
+                "maxLowValue": 45,
+                "minHighValue": 120,
+                "maxHighValue": 240,
+                "minIncrement": 10,
+                "maxIncrement": 30,
+                "minDecrement": 10,
+                "maxDecrement": 30
+            }
+        },
+        {
+            "key": "pwm_duty",
+            "valueStrategy": {
+                "type": "NATURAL",
+                "minStartValue": 40,
+                "maxStartValue": 75,
+                "minLowValue": 0,
+                "maxLowValue": 20,
+                "minHighValue": 80,
+                "maxHighValue": 100,
+                "minIncrement": 5,
+                "maxIncrement": 20,
+                "minDecrement": 5,
+                "maxDecrement": 20
+            }
+        },
+        {
+            "key": "lamp_state",
+            "valueStrategy": {
+                "type": "SEQUENCE",
+                "values": [
+                    "OFF",
+                    "ON",
+                    "ON",
+                    "DIM",
+                    "OFF",
+                    "ON"
+                ]
+            }
+        },
+        {
+            "key": "mode",
+            "valueStrategy": {
+                "type": "CONSTANT",
+                "value": "adaptive"
+            }
+        },
+        {
+            "key": "activation_count",
+            "valueStrategy": {
+                "type": "COUNTER",
+                "minStartValue": 1,
+                "maxStartValue": 3,
+                "minIncrement": 0,
+                "maxIncrement": 2,
+                "minResetValue": 10000,
+                "maxResetValue": 20000
+            }
+        },
+        {
+            "key": "energy_proxy_s",
+            "valueStrategy": {
+                "type": "COUNTER",
+                "minStartValue": 10,
+                "maxStartValue": 50,
+                "minIncrement": 5,
+                "maxIncrement": 45,
+                "minResetValue": 1000000,
+                "maxResetValue": 2000000
+            }
+        }
+    ],
+    "days": 3,
+    "intervalMs": 1800000
+}

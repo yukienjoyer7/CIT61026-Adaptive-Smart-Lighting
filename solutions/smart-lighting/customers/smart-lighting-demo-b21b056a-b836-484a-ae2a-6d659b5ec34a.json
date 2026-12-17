@@ -1,0 +1,13 @@
+{
+    "entityType": "CUSTOMER",
+    "entity": {
+        "id": {
+            "entityType": "CUSTOMER",
+            "id": "b21b056a-b836-484a-ae2a-6d659b5ec34a"
+        },
+        "title": "Smart Lighting Demo",
+        "additionalInfo": {
+            "cliGenerated": true
+        }
+    }
+}

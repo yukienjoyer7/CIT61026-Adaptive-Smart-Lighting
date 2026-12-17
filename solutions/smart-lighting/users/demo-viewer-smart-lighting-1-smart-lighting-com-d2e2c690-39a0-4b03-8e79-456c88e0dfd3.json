@@ -1,0 +1,20 @@
+{
+    "entityType": "USER",
+    "entity": {
+        "id": {
+            "entityType": "USER",
+            "id": "d2e2c690-39a0-4b03-8e79-456c88e0dfd3"
+        },
+        "email": "demo.viewer-smart-lighting-1@smart-lighting.com",
+        "authority": "CUSTOMER_USER",
+        "customerId": {
+            "entityType": "CUSTOMER",
+            "id": "b21b056a-b836-484a-ae2a-6d659b5ec34a"
+        },
+        "firstName": "Demo",
+        "lastName": "Viewer",
+        "additionalInfo": {
+            "cliGenerated": true
+        }
+    }
+}

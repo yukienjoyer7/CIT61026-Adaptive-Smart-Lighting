@@ -1,0 +1,113 @@
+{
+    "entityType": "DEVICE_PROFILE",
+    "entity": {
+        "id": {
+            "entityType": "DEVICE_PROFILE",
+            "id": "d95c5aa1-25ed-4b57-bfcd-d11bfe0736b0"
+        },
+        "name": "Smart Desk Lamp",
+        "type": "DEFAULT",
+        "transportType": "DEFAULT",
+        "provisionType": "DISABLED",
+        "profileData": {
+            "configuration": {
+                "type": "DEFAULT"
+            },
+            "transportConfiguration": {
+                "type": "DEFAULT"
+            },
+            "provisionConfiguration": {
+                "type": "DISABLED",
+                "provisionDeviceSecret": null
+            }
+        }
+    },
+    "calculatedFields": [
+        {
+            "id": {
+                "entityType": "CALCULATED_FIELD",
+                "id": "60421d89-c509-407f-80e1-2823d124a7f4"
+            },
+            "entityId": {
+                "entityType": "DEVICE_PROFILE",
+                "id": "d95c5aa1-25ed-4b57-bfcd-d11bfe0736b0"
+            },
+            "name": "Low Ambient Light",
+            "configurationVersion": 1,
+            "configuration": {
+                "type": "ALARM",
+                "arguments": {
+                    "ambient_light_est": {
+                        "refEntityKey": {
+                            "type": "TS_LATEST",
+                            "key": "ambient_light_est"
+                        }
+                    }
+                },
+                "createRules": {
+                    "WARNING": {
+                        "condition": {
+                            "type": "SIMPLE",
+                            "expression": {
+                                "type": "SIMPLE",
+                                "operation": "AND",
+                                "filters": [
+                                    {
+                                        "argument": "ambient_light_est",
+                                        "valueType": "NUMERIC",
+                                        "operation": "AND",
+                                        "predicates": [
+                                            {
+                                                "type": "NUMERIC",
+                                                "operation": "LESS",
+                                                "value": {
+                                                    "staticValue": 500
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        "alarmDetails": "Room light very dark (ambient_light_est = ${ambient_light_est} ADC < 500). Adaptive desk lamp compensating."
+                    }
+                },
+                "clearRule": {
+                    "condition": {
+                        "type": "SIMPLE",
+                        "expression": {
+                            "type": "SIMPLE",
+                            "operation": "AND",
+                            "filters": [
+                                {
+                                    "argument": "ambient_light_est",
+                                    "valueType": "NUMERIC",
+                                    "operation": "AND",
+                                    "predicates": [
+                                        {
+                                            "type": "NUMERIC",
+                                            "operation": "GREATER_OR_EQUAL",
+                                            "value": {
+                                                "staticValue": 1000
+                                            }
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    },
+                    "alarmDetails": "Room light restored (ambient_light_est = ${ambient_light_est} ADC >= 1000)."
+                },
+                "propagate": true,
+                "propagateToOwner": true,
+                "propagateToOwnerHierarchy": false,
+                "propagateToTenant": true,
+                "propagateRelationTypes": []
+            },
+            "type": "ALARM",
+            "additionalInfo": {
+                "cliGenerated": true
+            }
+        }
+    ]
+}

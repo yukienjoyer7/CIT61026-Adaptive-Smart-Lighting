@@ -1,0 +1,22 @@
+{
+    "entityType": "DEVICE",
+    "entity": {
+        "id": {
+            "entityType": "DEVICE",
+            "id": "a24e3eff-0b92-470c-82ae-64cf55919ff5"
+        },
+        "name": "Smart-Lamp-ESP32S3",
+        "label": "ESP32-S3 Adaptive Desk Lamp",
+        "deviceProfileId": {
+            "entityType": "DEVICE_PROFILE",
+            "id": "d95c5aa1-25ed-4b57-bfcd-d11bfe0736b0"
+        },
+        "customerId": {
+            "entityType": "CUSTOMER",
+            "id": "b21b056a-b836-484a-ae2a-6d659b5ec34a"
+        },
+        "additionalInfo": {
+            "cliGenerated": true
+        }
+    }
+}
