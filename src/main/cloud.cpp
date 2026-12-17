@@ -1,4 +1,5 @@
 #include "cloud.h"
+#include "control.h"
 
 volatile bool mqttUp = false;
 uint8_t  qCount = 0;
@@ -13,7 +14,8 @@ uint32_t msgsSent = 0, msgsDropped = 0;
 
 static esp_mqtt_client_handle_t mqtt = nullptr;
 static bool     mqttStarted = false;
-static uint32_t wifiUpSince = 0;
+static bool     wifiWasUp = false;
+static uint32_t wifiUpSince = 0, lastWifiRetryMs = 0;
 static char     qbuf[BUF_N][MSG_LEN];
 static uint8_t  qHead = 0, qTail = 0;
 
@@ -41,11 +43,48 @@ static void enqueue(const char* m) {
   qCount++;
 }
 
+static void handleRpc(const char* topic, int topicLen, const char* data, int dataLen) {
+  static const char* PREFIX = "v1/devices/me/rpc/request/";
+  size_t pLen = strlen(PREFIX);
+  if ((size_t)topicLen <= pLen || strncmp(topic, PREFIX, pLen) != 0) return;
+
+  char reqId[24];
+  size_t idLen = min((size_t)(topicLen - pLen), sizeof(reqId) - 1);
+  memcpy(reqId, topic + pLen, idLen);
+  reqId[idLen] = 0;
+
+  char payload[256];
+  size_t dLen = min((size_t)dataLen, sizeof(payload) - 1);
+  memcpy(payload, data, dLen);
+  payload[dLen] = 0;
+
+  if (strstr(payload, "setDistanceDimming")) {
+    if (strstr(payload, "true"))       distDimEnabled = true;
+    else if (strstr(payload, "false")) distDimEnabled = false;
+    else                               distDimEnabled = !distDimEnabled;
+    Serial.printf("# RPC distance_dimming -> %s\n", distDimEnabled ? "ON" : "OFF");
+    publishNow = true;
+  }
+
+  char respTopic[64];
+  snprintf(respTopic, sizeof(respTopic), "v1/devices/me/rpc/response/%s", reqId);
+  char respBody[64];
+  snprintf(respBody, sizeof(respBody), "{\"distance_dimming\":%s}", distDimEnabled ? "true" : "false");
+  if (mqtt && mqttUp) esp_mqtt_client_publish(mqtt, respTopic, respBody, 0, 1, 0);
+}
+
 static void mqttEvent(void* args, esp_event_base_t base, int32_t id, void* data) {
   esp_mqtt_event_handle_t ev = (esp_mqtt_event_handle_t)data;
   switch ((esp_mqtt_event_id_t)id) {
-    case MQTT_EVENT_CONNECTED:    mqttUp = true;  Serial.println("# MQTT terhubung (TLS 8883)"); break;
+    case MQTT_EVENT_CONNECTED:
+      mqttUp = true;
+      Serial.println("# MQTT terhubung (TLS 8883)");
+      esp_mqtt_client_subscribe(mqtt, "v1/devices/me/rpc/request/+", 1);
+      break;
     case MQTT_EVENT_DISCONNECTED: mqttUp = false; Serial.println("# MQTT terputus"); break;
+    case MQTT_EVENT_DATA:
+      if (ev && ev->topic && ev->data) handleRpc(ev->topic, ev->topic_len, ev->data, ev->data_len);
+      break;
     case MQTT_EVENT_ERROR:
       if (ev && ev->error_handle)
         Serial.printf("# MQTT error: tls=0x%x\n", (unsigned)ev->error_handle->esp_tls_last_esp_err);
@@ -69,9 +108,28 @@ static void startMqtt() {
 }
 
 void cloudLoop(uint32_t now) {
-  if (!mqttStarted && WiFi.status() == WL_CONNECTED) {
-    if (wifiUpSince == 0) { wifiUpSince = now; Serial.print("# Wi-Fi IP "); Serial.println(WiFi.localIP()); }
-    if (timeValid() || now - wifiUpSince > 20000) { startMqtt(); mqttStarted = true; }
+  if (WiFi.status() == WL_CONNECTED) {
+    if (!wifiWasUp) {
+      wifiWasUp = true;
+      if (wifiUpSince == 0) wifiUpSince = now;
+      Serial.print("# Wi-Fi IP ");
+      Serial.println(WiFi.localIP());
+    }
+    if (!mqttStarted && (timeValid() || now - wifiUpSince > 20000)) {
+      startMqtt();
+      mqttStarted = true;
+    }
+  } else {
+    if (wifiWasUp) {
+      wifiWasUp = false;
+      Serial.println("# Wi-Fi terputus, mencoba hubung ulang...");
+      lastWifiRetryMs = now;
+    }
+    if (now - lastWifiRetryMs >= 5000) {
+      lastWifiRetryMs = now;
+      WiFi.disconnect();
+      WiFi.begin(WIFI_SSID, WIFI_PASS);
+    }
   }
   for (uint8_t i = 0; i < 5 && qCount > 0 && mqttUp; i++) {   // kirim antrean offline
     if (!mqttPublish(qbuf[qTail])) break;
